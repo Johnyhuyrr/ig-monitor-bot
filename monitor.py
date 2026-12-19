@@ -51,6 +51,23 @@ def classify(username, title, body="", url=""):
     return UNKNOWN
 
 
+def fmt_duration(d):
+    mins = max(0, int(d.total_seconds() // 60))
+    days, rem = divmod(mins, 1440)
+    h, m = divmod(rem, 60)
+    return " ".join(p for p in ["%dd" % days if days else "", "%dh" % h if h else "", "%dm" % m] if p) if (days or h) else "%dm" % m
+
+
+def fmt_time(now):
+    """Local time for messages. TZ_OFFSET like +05:30 (default IST)."""
+    from datetime import timedelta
+    off = os.environ.get("TZ_OFFSET", "+05:30")
+    sign = -1 if off.startswith("-") else 1
+    hh, mm = off.lstrip("+-").split(":")
+    local = now + sign * timedelta(hours=int(hh), minutes=int(mm))
+    return local.strftime("%d %b %Y, %I:%M %p") + " (UTC%s)" % off
+
+
 def evaluate(state, accounts, statuses, now):
     """Update state in place; return list of Telegram messages to send."""
     msgs = []
@@ -72,16 +89,21 @@ def evaluate(state, accounts, statuses, now):
     for name in accounts:
         a = accs.setdefault(key(name), {"fails": 0, "down": False})
         s = statuses.get(name, UNKNOWN)
+        link = "https://instagram.com/%s" % name
         if s == ALIVE:
             if a["down"]:
-                msgs.append("✅ @%s is back online." % name)
+                since = a.get("down_since")
+                took = (" Was down for %s." % fmt_duration(now - datetime.fromisoformat(since))) if since else ""
+                msgs.append("✅ UNBANNED: @%s is back online.%s\n%s\n🕒 %s" % (name, took, link, fmt_time(now)))
             a["fails"], a["down"] = 0, False
+            a.pop("down_since", None)
         elif s == MISSING:
             a["fails"] += 1
             if a["fails"] == FAIL_THRESHOLD:
                 a["down"] = True
-                msgs.append("🚨 @%s looks BANNED / disabled: \"Profile isn't available\" in the last %d "
-                            "checks.\n(If you renamed it, update the ACCOUNTS secret.)" % (name, FAIL_THRESHOLD))
+                a["down_since"] = now.isoformat()
+                msgs.append("🚨 BANNED: @%s is down (\"Profile isn't available\" %d checks in a row).\n%s\n"
+                            "🕒 %s\n(If it was renamed, update ACCOUNTS.)" % (name, FAIL_THRESHOLD, link, fmt_time(now)))
         # UNKNOWN: leave streak untouched
 
     wanted = {key(n) for n in accounts}
@@ -94,10 +116,12 @@ def evaluate(state, accounts, statuses, now):
         state["last_heartbeat"] = today
         down = [n for n in accounts if accs[key(n)]["down"]]
         unk = sum(1 for s in seen if s == UNKNOWN)
-        msgs.append("💓 IG monitor daily: %d/%d accounts alive.%s%s" % (
-            len(accounts) - len(down), len(accounts),
-            (" Down: " + ", ".join("@" + d for d in down)) if down else "",
-            (" (%d couldn't be checked this run)" % unk) if unk else ""))
+        lines = ["💓 Daily report: %d/%d accounts live" % (len(accounts) - len(down), len(accounts))]
+        lines += ["🔴 @%s (down %s)" % (d, fmt_duration(now - datetime.fromisoformat(accs[key(d)]["down_since"])))
+                  if accs[key(d)].get("down_since") else "🔴 @%s" % d for d in down]
+        if unk:
+            lines.append("(%d couldn't be checked this run)" % unk)
+        msgs.append("\n".join(lines))
     return msgs
 
 
@@ -167,10 +191,16 @@ def check_profiles(accounts):
 
 
 def telegram(text):
+    """Send to every chat in TELEGRAM_CHAT_ID (comma-separated: you, a group, a channel like
+    @agencychannel or -100123...). One failing chat doesn't stop the others."""
     url = "https://api.telegram.org/bot%s/sendMessage" % os.environ["TELEGRAM_BOT_TOKEN"]
-    data = json.dumps({"chat_id": os.environ["TELEGRAM_CHAT_ID"], "text": text}).encode()
-    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=30).read()
+    for chat in [c.strip() for c in os.environ["TELEGRAM_CHAT_ID"].split(",") if c.strip()]:
+        data = json.dumps({"chat_id": chat, "text": text, "disable_web_page_preview": True}).encode()
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=30).read()
+        except Exception as e:  # noqa: BLE001
+            print("telegram send failed for one chat:", e)
 
 
 def load_config():

@@ -28,7 +28,10 @@ def test_ban_alert_after_two_misses_then_recovery():
     m = evaluate(s, ACCS, st(ALIVE, MISSING), NIGHT)
     assert len(m) == 1 and "@beta" in m[0] and "BANNED" in m[0]       # 2nd miss: alert
     assert evaluate(s, ACCS, st(ALIVE, MISSING), NIGHT) == []          # no repeat spam
-    assert evaluate(s, ACCS, st(ALIVE, ALIVE), NIGHT) == ["✅ @beta is back online."]
+    later = datetime(2026, 12, 19, 2, 45, tzinfo=timezone.utc)
+    m = evaluate(s, ACCS, st(ALIVE, ALIVE), later)
+    assert len(m) == 1 and "UNBANNED" in m[0] and "@beta" in m[0] and "1h 45m" in m[0]
+    assert "down_since" not in s["accounts"][key("beta")]
 
 
 def test_unknown_never_counts_as_ban():
@@ -56,7 +59,7 @@ def test_state_hides_usernames():
 def test_daily_heartbeat_once():
     s = {}
     day = datetime(2026, 12, 19, 5, tzinfo=timezone.utc)
-    assert "2/2 accounts alive" in evaluate(s, ACCS, st(ALIVE, ALIVE), day)[0]
+    assert "2/2 accounts live" in evaluate(s, ACCS, st(ALIVE, ALIVE), day)[0]
     assert evaluate(s, ACCS, st(ALIVE, ALIVE), day) == []
 
 
