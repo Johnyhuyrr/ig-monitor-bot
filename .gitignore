@@ -5,3 +5,4 @@ config.env
 state.json
 monitor.log*
 loop.pid
+PROGRESS.md

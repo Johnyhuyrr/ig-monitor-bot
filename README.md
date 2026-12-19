@@ -1,35 +1,40 @@
-# IG Ban Monitor (free)
+# IG Ban Monitor (free, runs on a spare Android phone)
 
-Checks your Instagram accounts every 30 min with a logged-out headless browser (GitHub Actions, free).
-Telegram alert if one shows "Profile isn't available" twice in a row (banned/disabled).
+Checks your Instagram accounts every 30 min (logged out, plain HTTP) and alerts on Telegram
+if one disappears (banned/disabled). Needs home/mobile internet: Instagram blocks
+cloud servers like GitHub Actions (tested 2026-12-20: all "unknown").
 
 ## What you get on Telegram
 - 🚨 `@name looks BANNED`: missing 2 checks in a row (~1 h worst case)
 - ✅ `@name is back online`
 - ⚠️ Instagram blocked the checker 3 runs in a row (accounts not being checked)
-- 💓 daily "10/10 accounts alive", so if it stops arriving, the bot itself is down
+- 💓 daily "10/10 accounts alive", so if it stops arriving, the phone/loop is down
 
 Can't detect: shadowbans / action blocks (profile looks normal from outside).
 A login wall or block counts as "unknown", never as a ban.
 
-## Setup (one time, ~10 min)
-1. **Telegram bot:** message @BotFather → `/newbot` → copy the token. Send your new bot any message,
-   then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `"chat":{"id": ...}`.
-2. **GitHub:** create a **public** repo (unlimited free Actions minutes) and push this folder.
-   Your usernames are never in the repo: they live in a secret, and `state.json` only stores hashes.
-3. Repo → Settings → Secrets and variables → Actions → add:
-   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `ACCOUNTS` (e.g. `acc1,acc2,acc3`).
-4. Actions tab → ig-ban-monitor → Run workflow with **test** ticked → Telegram message arrives.
-   Then run once without test and check the log: each account should say `alive`.
+## Phone setup (Android)
+1. Install **Termux** and **Termux:Boot** from **F-Droid** (the Play Store Termux is outdated).
+   Open Termux:Boot once so it can auto-start the monitor after reboots.
+2. Android settings → Apps → Termux (and Termux:Boot) → Battery → **Unrestricted / don't optimize**.
+3. In Termux:
+   ```
+   pkg update -y && pkg install -y python git && git clone https://github.com/Johnyhuyrr/ig-monitor-bot ~/ig-monitor-bot
+   ```
+4. Create `~/ig-monitor-bot/config.env` (never committed):
+   ```
+   TELEGRAM_BOT_TOKEN=...
+   TELEGRAM_CHAT_ID=...
+   ACCOUNTS=acc1,acc2,acc3
+   ```
+5. `bash ~/ig-monitor-bot/phone/setup.sh`: sends a Telegram test, does a dry check, starts the 30-min loop.
 
-## Local run (PC)
+Status: `bash ~/ig-monitor-bot/phone/status.sh` · Update code: `cd ~/ig-monitor-bot && git pull`
+Keep the phone on a charger and on Wi-Fi.
+
+## PC run (optional)
 ```
-set ACCOUNTS=acc1,acc2
-set PLAYWRIGHT_BROWSERS_PATH=D:\Programs\ms-playwright
-py -3.12 monitor.py --dry      (prints results, no Telegram, no state saved)
+py -3.12 monitor.py --dry      (uses config.env or env vars; prints, no Telegram, no state)
 py -3.12 test_monitor.py       (logic tests)
 ```
-
-## If GitHub's servers get blocked by Instagram
-The log will show `unknown` for every account and you'll get the ⚠️ alert. Fallbacks:
-run it on your PC with Task Scheduler (home IP works, tested), or swap in Apify (paid, see git history).
+`CHECK_MODE=browser` uses headless Chromium (Playwright) instead of plain HTTP.
