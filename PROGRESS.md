@@ -2,7 +2,7 @@
 
 ## Current state (2026-12-19)
 Free headless-browser version built and pushed to https://github.com/Johnyhuyrr/ig-monitor-bot (public).
-(natgeo/nasa → alive, fake username → missing). Workflow active; **secrets not set yet** (runs fail until then).
+(natgeo/nasa → alive, fake username → missing). Telegram secrets set + test message works from GitHub (chat id 7502731984). **ACCOUNTS secret still missing** (scheduled runs fail until set).
 
 ## Done
 - `monitor.py`: Playwright logged-out profile check → alive/missing/unknown → miss streaks → Telegram
@@ -11,7 +11,7 @@ Free headless-browser version built and pushed to https://github.com/Johnyhuyrr/
 - Chromium for local runs in `D:\Programs\ms-playwright` (use Python 3.12: `py -3.12`)
 
 ## Next step
-Set 3 secrets (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ACCOUNTS) via `/d/Programs/gh/bin/gh.exe secret set NAME -R Johnyhuyrr/ig-monitor-bot`, then run test.
+Set ACCOUNTS secret via `/d/Programs/gh/bin/gh.exe secret set ACCOUNTS -R Johnyhuyrr/ig-monitor-bot`, then trigger a real run.
 Then first real run: confirm GitHub's datacenter IPs aren't login-walled (log should say `alive`).
 
 ## Open issues / unverified
