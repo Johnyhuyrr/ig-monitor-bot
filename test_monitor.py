@@ -56,6 +56,13 @@ def test_state_hides_usernames():
     assert "alpha" not in str(s) and "beta" not in str(s)
 
 
+def test_daily_report_counts_unconfirmed_missing():
+    s = {}
+    day = datetime(2026, 12, 19, 5, tzinfo=timezone.utc)
+    m = evaluate(s, ACCS, st(ALIVE, MISSING), day)[0]   # 1st miss, not yet "banned"
+    assert "1/2 accounts live" in m and "@beta not found" in m
+
+
 def test_daily_heartbeat_once():
     s = {}
     day = datetime(2026, 12, 19, 5, tzinfo=timezone.utc)

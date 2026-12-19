@@ -115,12 +115,15 @@ def evaluate(state, accounts, statuses, now):
     if now.hour >= hour and state.get("last_heartbeat") != today:
         state["last_heartbeat"] = today
         down = [n for n in accounts if accs[key(n)]["down"]]
-        unk = sum(1 for s in seen if s == UNKNOWN)
-        lines = ["💓 Daily report: %d/%d accounts live" % (len(accounts) - len(down), len(accounts))]
-        lines += ["🔴 @%s (down %s)" % (d, fmt_duration(now - datetime.fromisoformat(accs[key(d)]["down_since"])))
-                  if accs[key(d)].get("down_since") else "🔴 @%s" % d for d in down]
+        pending = [n for n in accounts if not accs[key(n)]["down"] and statuses.get(n) == MISSING]
+        unk = [n for n in accounts if statuses.get(n, UNKNOWN) == UNKNOWN and n not in down]
+        live = sum(1 for n in accounts if statuses.get(n) == ALIVE)
+        lines = ["💓 Daily report: %d/%d accounts live" % (live, len(accounts))]
+        lines += ["🔴 @%s banned (down %s)" % (d, fmt_duration(now - datetime.fromisoformat(accs[key(d)]["down_since"])))
+                  if accs[key(d)].get("down_since") else "🔴 @%s banned" % d for d in down]
+        lines += ["🟠 @%s not found, confirming on next check" % n for n in pending]
         if unk:
-            lines.append("(%d couldn't be checked this run)" % unk)
+            lines.append("⚪ %d couldn't be checked this run" % len(unk))
         msgs.append("\n".join(lines))
     return msgs
 
