@@ -104,7 +104,7 @@ def check_profiles(accounts):
         browser = p.chromium.launch()
         ctx = browser.new_context(locale="en-US", viewport={"width": 1280, "height": 900})
         page = ctx.new_page()
-        for name in accounts:
+        for i, name in enumerate(accounts, 1):
             title, body = "", ""
             for _ in range(2):  # one retry on navigation hiccups
                 try:
@@ -118,10 +118,10 @@ def check_profiles(accounts):
                     body = page.inner_text("body")[:2000]
                     break
                 except Exception as e:  # noqa: BLE001
-                    print("nav error", name, e)
+                    print("nav error on account #%d:" % i, type(e).__name__)
                     time.sleep(3)
             out[name] = classify(name, title, body)
-            print("%-30s %-8s %s" % (name, out[name], title[:60]))
+            print("account #%d: %s" % (i, out[name]))  # no usernames: repo logs are public
             time.sleep(4)  # be gentle
         browser.close()
     return out
