@@ -14,6 +14,9 @@ def test_classify_real_titles():
     assert classify("natgeo", "National Geographic (@natgeo) • Instagram photos and videos") == ALIVE
     assert classify("x", "Profile isn't available • Instagram") == MISSING
     assert classify("x", "Instagram", "Sorry, this page isn't available.") == MISSING
+    assert classify("x", "Instagram") == MISSING                      # plain-HTTP missing page
+    assert classify("natgeo", "National Geographic (&#064;natgeo) • Instagram") == ALIVE  # raw HTML
+    assert classify("x", "Instagram", url="https://www.instagram.com/accounts/login/") == UNKNOWN
     assert classify("x", "Login • Instagram") == UNKNOWN
     assert classify("natgeo", "Someone (@natgeo2) • Instagram") == UNKNOWN  # no false alive
 

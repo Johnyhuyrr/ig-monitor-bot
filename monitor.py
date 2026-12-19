@@ -1,22 +1,26 @@
 """Instagram ban monitor (free version).
 
-Every run: opens each watched profile logged-out in headless Chromium.
-  title has "(@username)"        -> alive
-  "Profile isn't available" page -> missing
-  anything else (login wall etc) -> unknown (ignored, never counts as a ban)
+Every run: loads each watched profile page logged-out (plain HTTP by default,
+or headless Chromium with CHECK_MODE=browser) and reads the page title:
+  "Name (@username) • Instagram"    -> alive
+  "Instagram" / "isn't available"   -> missing
+  login page / anything else        -> unknown (ignored, never counts as a ban)
+Works from home/mobile internet; Instagram blocks data-center IPs (GitHub).
 An account missing FAIL_THRESHOLD runs in a row -> Telegram alert.
 
 State goes in state.json, keyed by a hash of each username, so the public repo
 never shows which accounts you watch.
 
-Env vars (GitHub secrets): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
-ACCOUNTS (comma-separated usernames). Optional: HEARTBEAT_HOUR_UTC (default 3).
+Settings come from env vars or a local config.env (KEY=value lines, never committed):
+TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ACCOUNTS (comma-separated usernames).
+Optional: HEARTBEAT_HOUR_UTC (default 3), CHECK_MODE (http | browser).
 
 Usage:  python monitor.py            normal check
         python monitor.py --test     send a Telegram test message only
         python monitor.py --dry      check + print, no Telegram, no state write
 """
 import hashlib
+import html
 import json
 import os
 import sys
@@ -36,11 +40,13 @@ def key(name):
     return hashlib.sha256(name.encode()).hexdigest()[:16]
 
 
-def classify(username, title, body=""):
-    t = (title or "").lower()
+def classify(username, title, body="", url=""):
+    t = html.unescape(title or "").strip().lower()
+    if "/accounts/login" in (url or "") or "/challenge" in (url or ""):
+        return UNKNOWN
     if "(@%s)" % username.lower() in t:
         return ALIVE
-    if "isn't available" in t or "isn’t available" in t or "page isn't available" in (body or "").lower():
+    if t == "instagram" or "isn't available" in t or "isn’t available" in t or "page isn't available" in (body or "").lower():
         return MISSING
     return UNKNOWN
 
@@ -97,7 +103,40 @@ def evaluate(state, accounts, statuses, now):
 
 # ---------- I/O ----------
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none", "Sec-Fetch-User": "?1", "Upgrade-Insecure-Requests": "1",
+}
+
+
+def check_profiles_http(accounts):
+    import re
+    out = {}
+    for i, name in enumerate(accounts, 1):
+        out[name] = UNKNOWN
+        for _ in range(2):  # one retry on network hiccups
+            try:
+                req = urllib.request.Request("https://www.instagram.com/%s/" % name, headers=HEADERS)
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    page = r.read(400000).decode("utf-8", "replace")
+                    m = re.search(r"<title[^>]*>([^<]*)", page)
+                    out[name] = classify(name, m.group(1) if m else "", url=r.geturl())
+                break
+            except Exception as e:  # noqa: BLE001
+                print("net error on account #%d:" % i, type(e).__name__)
+                time.sleep(5)
+        print("account #%d: %s" % (i, out[name]))
+        time.sleep(4)  # be gentle
+    return out
+
+
 def check_profiles(accounts):
+    if os.environ.get("CHECK_MODE", "http") != "browser":
+        return check_profiles_http(accounts)
     from playwright.sync_api import sync_playwright
     out = {}
     with sync_playwright() as p:
@@ -134,8 +173,19 @@ def telegram(text):
     urllib.request.urlopen(req, timeout=30).read()
 
 
+def load_config():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.env")
+    if os.path.exists(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip())
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # emoji-safe on Windows consoles
+    load_config()
     if "--test" in sys.argv:
         telegram("👋 IG ban monitor test message: Telegram works.")
         print("sent")
