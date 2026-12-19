@@ -1,8 +1,8 @@
 # PROGRESS: IG Ban Monitor
 
 ## Current state (2026-12-19)
-Free headless-browser version built. Verified on home PC against real Instagram
-(natgeo/nasa → alive, fake username → missing). **Not deployed to GitHub yet.**
+Free headless-browser version built and pushed to https://github.com/Johnyhuyrr/ig-monitor-bot (public).
+(natgeo/nasa → alive, fake username → missing). Workflow active; **secrets not set yet** (runs fail until then).
 
 ## Done
 - `monitor.py`: Playwright logged-out profile check → alive/missing/unknown → miss streaks → Telegram
@@ -11,7 +11,7 @@ Free headless-browser version built. Verified on home PC against real Instagram
 - Chromium for local runs in `D:\Programs\ms-playwright` (use Python 3.12: `py -3.12`)
 
 ## Next step
-README "Setup": Telegram bot token + chat ID, public GitHub repo, 3 secrets, run test.
+Set 3 secrets (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ACCOUNTS) via `/d/Programs/gh/bin/gh.exe secret set NAME -R Johnyhuyrr/ig-monitor-bot`, then run test.
 Then first real run: confirm GitHub's datacenter IPs aren't login-walled (log should say `alive`).
 
 ## Open issues / unverified
