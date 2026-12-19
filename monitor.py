@@ -73,6 +73,7 @@ def evaluate(state, accounts, statuses, now):
     msgs = []
     accs = state.setdefault("accounts", {})
     statuses = statuses or {}
+    state["last_check"] = now.isoformat()
     seen = [statuses.get(n, UNKNOWN) for n in accounts]
 
     # Couldn't see anything, or every account "gone" at once -> monitor problem, not 10 bans.
@@ -89,6 +90,7 @@ def evaluate(state, accounts, statuses, now):
     for name in accounts:
         a = accs.setdefault(key(name), {"fails": 0, "down": False})
         s = statuses.get(name, UNKNOWN)
+        a["last"] = s
         link = "https://instagram.com/%s" % name
         if s == ALIVE:
             if a["down"]:
@@ -216,6 +218,73 @@ def load_config():
                 os.environ.setdefault(k.strip(), v.strip())
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+ACCOUNTS_FILE = os.path.join(HERE, "accounts.txt")
+
+
+def clean_name(a):
+    return a.strip().lstrip("@").lower().rstrip("/").split("/")[-1].split("?")[0]
+
+
+def load_accounts():
+    """accounts.txt (managed by the bot's buttons); seeded once from ACCOUNTS in config.env."""
+    if not os.path.exists(ACCOUNTS_FILE):
+        save_accounts([clean_name(a) for a in os.environ.get("ACCOUNTS", "").split(",") if a.strip()])
+    with open(ACCOUNTS_FILE, encoding="utf-8") as f:
+        return [clean_name(l) for l in f if l.strip()]
+
+
+def save_accounts(accounts):
+    seen = []
+    for a in accounts:
+        if a and a not in seen:
+            seen.append(a)
+    tmp = ACCOUNTS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(seen) + ("\n" if seen else ""))
+    os.replace(tmp, ACCOUNTS_FILE)
+
+
+def load_state():
+    try:
+        with open(STATE_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_state(state):
+    tmp = STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=1, sort_keys=True)
+    os.replace(tmp, STATE_FILE)
+
+
+def ping_healthcheck(ok):
+    """Dead man's switch: healthchecks.io alerts you if pings stop (phone/loop died)."""
+    url = os.environ.get("HEALTHCHECK_URL", "").strip()
+    if not url:
+        return
+    try:
+        urllib.request.urlopen(url if ok else url.rstrip("/") + "/fail", timeout=15).read()
+    except Exception as e:  # noqa: BLE001
+        print("healthcheck ping failed:", type(e).__name__)
+
+
+def run_check(dry=False):
+    """One full check of every account. Returns (accounts, statuses, messages)."""
+    accounts = load_accounts()
+    state = load_state()
+    statuses = check_profiles(accounts) if accounts else {}
+    msgs = evaluate(state, accounts, statuses, datetime.now(timezone.utc))
+    for m in msgs:
+        print("MSG:", m) if dry else telegram(m)
+    if not dry:
+        save_state(state)
+        ping_healthcheck(ok=state.get("scraper_fails", 0) == 0)
+    return accounts, statuses, msgs
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # emoji-safe on Windows consoles
     load_config()
@@ -223,20 +292,7 @@ def main():
         telegram("👋 IG ban monitor test message: Telegram works.")
         print("sent")
         return
-    dry = "--dry" in sys.argv
-    accounts = [a.strip().lstrip("@").lower() for a in os.environ["ACCOUNTS"].split(",") if a.strip()]
-    try:
-        with open(STATE_FILE, encoding="utf-8") as f:
-            state = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        state = {}
-    statuses = check_profiles(accounts)
-    msgs = evaluate(state, accounts, statuses, datetime.now(timezone.utc))
-    for m in msgs:
-        print("MSG:", m) if dry else telegram(m)
-    if not dry:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=1, sort_keys=True)
+    run_check(dry="--dry" in sys.argv)
 
 
 if __name__ == "__main__":

@@ -6,3 +6,6 @@ state.json
 monitor.log*
 loop.pid
 PROGRESS.md
+accounts.txt
+tg_offset.txt
+*.tmp
